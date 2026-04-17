@@ -32,6 +32,7 @@ from src.user_management.schemas.auth import (
 )
 from src.user_management.services.auth_service import AuthService
 from src.user_management.services.cognito_service import CognitoService
+from src.user_management.services.local_auth_provider import LocalAuthProvider
 
 logger = get_logger(__name__)
 
@@ -42,20 +43,19 @@ REFRESH_COOKIE_MAX_AGE = 7 * 24 * 60 * 60
 
 
 def _build_authentication_service(session: AsyncSession) -> AuthService:
-    """Build AuthService with configured dependencies.
+    """Build AuthService with configured auth provider.
 
-    Args:
-        session: Database session.
-
-    Returns:
-        Configured AuthService instance.
+    Uses LocalAuthProvider when AUTH_PROVIDER=local, CognitoService otherwise.
     """
     settings = get_settings()
-    cognito = CognitoService(
-        user_pool_id=settings.cognito_user_pool_id,
-        client_id=settings.cognito_app_client_id,
-    )
-    return AuthService(cognito=cognito, session=session)
+    if settings.auth_provider == "local":
+        provider = LocalAuthProvider(session=session)
+    else:
+        provider = CognitoService(
+            user_pool_id=settings.cognito_user_pool_id,
+            client_id=settings.cognito_app_client_id,
+        )
+    return AuthService(cognito=provider, session=session)
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:

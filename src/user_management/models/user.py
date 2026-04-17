@@ -77,6 +77,10 @@ class User(TimestampMixin, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
 
+    # Local auth provider fields (only used when AUTH_PROVIDER=local)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    mfa_secret: Mapped[str | None] = mapped_column(String(255))
+
     # Relationships
     organization: Mapped[Organization | None] = relationship(
         back_populates="users",

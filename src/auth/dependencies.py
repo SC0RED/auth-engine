@@ -15,12 +15,14 @@ Usage:
 
 from uuid import UUID
 
+import jwt as pyjwt
 from fastapi import Depends, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import noload
 
 from src.auth.models import UserClaims
+from src.config import get_settings
 from src.core.database.session import get_session
 from src.exceptions import AuthenticationError
 from src.logging import get_logger
@@ -34,17 +36,25 @@ _TENANT_ADMIN_ROLE_NAME = "TENANT_ADMIN"
 
 
 def get_cognito_sub(request: Request) -> str:
-    """Extract the Cognito sub claim from API Gateway request context.
+    """Extract the user sub claim from request context.
+
+    In Cognito mode: reads from API Gateway authorizer claims.
+    In local mode: decodes the JWT from the Authorization header.
 
     Args:
         request: FastAPI/Starlette request object.
 
     Returns:
-        The Cognito sub string.
+        The user sub string.
 
     Raises:
-        AuthenticationError: If sub claim is missing.
+        AuthenticationError: If sub claim is missing or token is invalid.
     """
+    settings = get_settings()
+
+    if settings.auth_provider == "local":
+        return _extract_sub_from_local_jwt(request)
+
     scope = request.scope
     aws_event = scope.get("aws.event", {})
     request_context = aws_event.get("requestContext", {})
@@ -56,6 +66,30 @@ def get_cognito_sub(request: Request) -> str:
         raise AuthenticationError("Missing authentication token")
 
     return cognito_sub
+
+
+def _extract_sub_from_local_jwt(request: Request) -> str:
+    """Decode a locally-issued JWT from the Authorization header."""
+    auth_header = request.headers.get("authorization", "")
+    if not auth_header.startswith("Bearer "):
+        raise AuthenticationError("Missing authentication token")
+
+    token = auth_header[7:]
+    settings = get_settings()
+    secret = settings.jwt_secret_key or "local-dev-secret"
+
+    try:
+        payload = pyjwt.decode(token, secret, algorithms=["HS256"])
+    except pyjwt.ExpiredSignatureError:
+        raise AuthenticationError("Token expired")
+    except pyjwt.InvalidTokenError:
+        raise AuthenticationError("Invalid token")
+
+    sub = payload.get("sub", "")
+    if not sub:
+        raise AuthenticationError("Missing authentication token")
+
+    return sub
 
 
 async def fetch_user_claims(

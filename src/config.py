@@ -79,7 +79,10 @@ class Settings(BaseSettings):
     database_connection_pool_size: int = Field(default=5, ge=1, le=50)
     database_connection_max_overflow: int = Field(default=10, ge=0, le=50)
 
-    # Cognito Configuration
+    # Auth Provider: "cognito" (default) or "local" (no AWS dependency)
+    auth_provider: str = Field(default="cognito")
+
+    # Cognito Configuration (only used when auth_provider=cognito)
     cognito_user_pool_id: str = Field(default="")
     cognito_app_client_id: str = Field(default="")
 

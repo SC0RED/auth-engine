@@ -21,6 +21,7 @@ from src.logging import get_logger
 from src.user_management.schemas.onboarding import OnboardingRequest, OnboardingResponse
 from src.user_management.services.cognito_service import CognitoService
 from src.user_management.services.facility_service import FacilityService
+from src.user_management.services.local_auth_provider import LocalAuthProvider
 from src.user_management.services.onboarding_service import OnboardingService
 from src.user_management.services.organization_service import OrganizationService
 
@@ -30,17 +31,21 @@ router = APIRouter(prefix="/onboarding", tags=["internal-onboarding"])
 
 
 def _build_onboarding_service(session: AsyncSession) -> OnboardingService:
-    """Build OnboardingService with all dependencies."""
+    """Build OnboardingService with configured auth provider."""
     settings = get_settings()
-    cognito = CognitoService(
-        user_pool_id=settings.cognito_user_pool_id,
-        client_id=settings.cognito_app_client_id,
-    )
+    if settings.auth_provider == "local":
+        provider = LocalAuthProvider(session=session)
+    else:
+        provider = CognitoService(
+            user_pool_id=settings.cognito_user_pool_id,
+            client_id=settings.cognito_app_client_id,
+        )
     org_service = OrganizationService(session=session)
-    facility_service = FacilityService(session=session, location_client=boto3.client("location"))
+    location_client = None if settings.auth_provider == "local" else boto3.client("location")
+    facility_service = FacilityService(session=session, location_client=location_client)
     return OnboardingService(
         session=session,
-        cognito=cognito,
+        cognito=provider,
         organization_service=org_service,
         facility_service=facility_service,
     )

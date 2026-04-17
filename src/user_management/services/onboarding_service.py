@@ -14,10 +14,12 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.config import get_settings
 from src.core.events.publisher import publish_event
 from src.exceptions import ExternalServiceError
 from src.logging import get_logger
 from src.user_management.events import catalog
+from src.user_management.services.local_auth_provider import get_pending_password_hash
 from src.user_management.models.role import Role
 from src.user_management.models.role_permission import RolePermission
 from src.user_management.models.screen import Screen
@@ -302,6 +304,13 @@ class OnboardingService:
             is_default_admin=True,
             force_password_change=True,
         )
+
+        # In local auth mode, set the password hash from the provider
+        if get_settings().auth_provider == "local":
+            pending_hash = get_pending_password_hash(data.admin_email)
+            if pending_hash:
+                user.password_hash = pending_hash
+
         self.session.add(user)
         await self.session.flush()
         return user

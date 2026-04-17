@@ -19,6 +19,9 @@ dependencies = [
     "alembic>=1.13",
     "boto3>=1.35",
     "email-validator>=2.3.0",
+    "pyjwt>=2.12.1",
+    "bcrypt>=5.0.0",
+    "pyotp>=2.9.0",
 ]
 
 [project.optional-dependencies]

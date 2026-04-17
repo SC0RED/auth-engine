@@ -30,6 +30,7 @@ from src.user_management.schemas.user import (
     UserUpdate,
 )
 from src.user_management.services.cognito_service import CognitoService
+from src.user_management.services.local_auth_provider import LocalAuthProvider
 from src.user_management.services.user_service import UserService
 
 logger = get_logger(__name__)
@@ -38,13 +39,16 @@ router = APIRouter(prefix="/users", tags=["internal-users"])
 
 
 def _build_user_service(session: AsyncSession) -> UserService:
-    """Build UserService with session and Cognito."""
+    """Build UserService with configured auth provider."""
     settings = get_settings()
-    cognito = CognitoService(
-        user_pool_id=settings.cognito_user_pool_id,
-        client_id=settings.cognito_app_client_id,
-    )
-    return UserService(session=session, cognito=cognito)
+    if settings.auth_provider == "local":
+        provider = LocalAuthProvider(session=session)
+    else:
+        provider = CognitoService(
+            user_pool_id=settings.cognito_user_pool_id,
+            client_id=settings.cognito_app_client_id,
+        )
+    return UserService(session=session, cognito=provider)
 
 
 @router.get("")
