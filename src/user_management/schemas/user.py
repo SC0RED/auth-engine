@@ -92,7 +92,7 @@ class UserResponse(BaseModel):
     name: str
     title: str | None
     organization_id: UUID | None
-    role_id: UUID
+    role_id: UUID | None
     facility_access: list[UUID] | None
     has_all_facility_access: bool
     status: str
