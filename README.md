@@ -30,7 +30,6 @@ A plug-and-play, multi-tenant authentication module built on FastAPI, AWS Cognit
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/) (Python package manager)
 - Docker (for local PostgreSQL)
-- AWS CLI configured (for Cognito — or use a local mock)
 
 ### 1. Install dependencies
 
@@ -57,9 +56,23 @@ make migrate
 
 ### 4. Set environment variables
 
-Create a `.env` file or export these:
+For **local development without AWS** (recommended for getting started):
 
 ```bash
+export AUTH_PROVIDER=local
+export DATABASE_HOST=localhost
+export DATABASE_PORT=5432
+export DATABASE_NAME=app
+export DATABASE_USER=app
+export DATABASE_PASSWORD=app
+export JWT_SECRET_KEY=local-dev-secret
+export ENVIRONMENT=development
+```
+
+For **Cognito mode** (production-like setup):
+
+```bash
+export AUTH_PROVIDER=cognito
 export DATABASE_HOST=localhost
 export DATABASE_PORT=5432
 export DATABASE_NAME=app
@@ -70,8 +83,6 @@ export COGNITO_APP_CLIENT_ID=your-client-id
 export AWS_REGION=us-east-1
 export ENVIRONMENT=development
 ```
-
-For local development without Cognito, you'll need a Cognito user pool in your AWS account or a mock.
 
 ### 5. Start the dev server
 
@@ -94,8 +105,14 @@ curl -X POST http://localhost:8000/internal/v1/onboard \
     "organization_name": "Demo Org",
     "admin_username": "admin",
     "admin_email": "admin@example.com",
+    "admin_name": "Admin User",
     "facility_name": "HQ",
-    "facility_address": "123 Main St"
+    "facility_type": "office",
+    "address_line_1": "123 Main St",
+    "city": "New York",
+    "state_province": "NY",
+    "postal_code": "10001",
+    "country": "US"
   }'
 ```
 
@@ -103,8 +120,10 @@ This creates:
 - An organization
 - A facility
 - Default roles (TENANT_ADMIN + VIEWER)
-- An admin user in Cognito with a temporary password
+- An admin user with a temporary password
 - The admin must change their password on first login
+
+In local mode, the temporary password is auto-generated and hashed in the database. Check the server logs for the generated password.
 
 ### 7. Test login
 
@@ -113,6 +132,30 @@ curl -X POST http://localhost:8000/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username": "admin@example.com", "password": "temp-password"}'
 ```
+
+## Auth Provider Modes
+
+| Mode | `AUTH_PROVIDER` | AWS Needed | Use Case |
+|------|----------------|------------|----------|
+| **Local** | `local` | No | Local dev, testing, CI, demos |
+| **Cognito** | `cognito` | Yes | Staging, production |
+
+### Local Mode (`AUTH_PROVIDER=local`)
+
+- Passwords stored as bcrypt hashes in the `users.password_hash` column
+- JWTs generated locally using `JWT_SECRET_KEY`
+- TOTP MFA via pyotp (stored in `users.mfa_secret`)
+- Password reset codes stored in memory (reset on server restart)
+- No AWS credentials or services required
+- Fully offline — works without internet
+
+### Cognito Mode (`AUTH_PROVIDER=cognito`)
+
+- Authentication delegated to AWS Cognito user pools
+- Tokens issued by Cognito, validated by API Gateway authorizer
+- MFA managed by Cognito (TOTP + SMS)
+- Password policies enforced by Cognito
+- Requires `COGNITO_USER_POOL_ID` and `COGNITO_APP_CLIENT_ID`
 
 ## Using with auth-mcp (MCP Server)
 
