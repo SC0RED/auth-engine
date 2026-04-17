@@ -115,7 +115,7 @@ class Database(Construct):
             "AppUserSecret",
             secret_name=f"app-{environment}-db-app-credentials",
             generate_secret_string=secretsmanager.SecretStringGenerator(
-                secret_string_template=json.dumps({"username": "app_app"}),
+                secret_string_template=json.dumps({"username": "app_user"}),
                 generate_string_key="password",
                 exclude_punctuation=True,
                 password_length=32,
@@ -138,7 +138,7 @@ class Database(Construct):
             "AuroraCluster",
             cluster_identifier=f"app-{environment}",
             engine=rds.DatabaseClusterEngine.aurora_postgres(
-                version=rds.AuroraPostgresEngineVersion.VER_16_4,
+                version=rds.AuroraPostgresEngineVersion.VER_16_6,
             ),
             serverless_v2_min_capacity=0.5,
             serverless_v2_max_capacity=config["aurora_max_acu"],
@@ -186,7 +186,7 @@ class Database(Construct):
             "PostgresInstance",
             instance_identifier=f"app-{environment}",
             engine=rds.DatabaseInstanceEngine.postgres(
-                version=rds.PostgresEngineVersion.VER_16_4,
+                version=rds.PostgresEngineVersion.VER_16_6,
             ),
             instance_type=ec2.InstanceType(config["rds_instance_class"]),
             vpc=vpc,
