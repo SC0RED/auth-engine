@@ -21,8 +21,13 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.drop_index("ix_refresh_tokens_token_family", table_name="refresh_tokens")
-    op.drop_table("refresh_tokens")
+    conn = op.get_bind()
+    result = conn.execute(
+        sa.text("SELECT 1 FROM information_schema.tables WHERE table_name = 'refresh_tokens'")
+    )
+    if result.scalar():
+        op.drop_index("ix_refresh_tokens_token_family", table_name="refresh_tokens")
+        op.drop_table("refresh_tokens")
 
 
 def downgrade() -> None:

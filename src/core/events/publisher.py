@@ -100,6 +100,20 @@ def publish_event(
         source=source,
     )
 
+    # In local auth mode, log events instead of publishing to EventBridge
+    if settings.auth_provider == "local":
+        logger.info(
+            "Event published (local mode — logged only)",
+            extra={
+                "extra_fields": {
+                    "event_name": event_name,
+                    "event_id": envelope.event_id,
+                    "payload": payload,
+                },
+            },
+        )
+        return envelope.event_id
+
     client = _get_eventbridge_client()
     client.put_events(
         Entries=[
