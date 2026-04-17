@@ -161,10 +161,15 @@ sync-template: ## Pull latest changes from the upstream template repo
 # DATABASE
 # ═══════════════════════════════════════════════════════════════════════════
 
+# Local dev database URL (docker-compose on port 5433)
+LOCAL_DB_URL := postgresql+asyncpg://app:app@localhost:5433/app
+
 db-up: ## Start local PostgreSQL via Docker
 	@echo "$(BLUE)Starting local PostgreSQL...$(NC)"
 	docker compose up -d postgres
-	@echo "$(GREEN)✅ PostgreSQL running on localhost:5432$(NC)"
+	@echo "$(BLUE)Waiting for PostgreSQL to be ready...$(NC)"
+	@until docker compose exec -T postgres pg_isready -U app -d app >/dev/null 2>&1; do sleep 1; done
+	@echo "$(GREEN)✅ PostgreSQL running on localhost:5433$(NC)"
 
 db-down: ## Stop local PostgreSQL
 	@echo "$(BLUE)Stopping local PostgreSQL...$(NC)"
@@ -173,21 +178,52 @@ db-down: ## Stop local PostgreSQL
 
 db-migrate: ## Run database migrations (alembic upgrade head)
 	@echo "$(BLUE)Running database migrations...$(NC)"
-	uv run alembic upgrade head
+	DATABASE_URL="$(LOCAL_DB_URL)" uv run alembic upgrade head
 	@echo "$(GREEN)✅ Migrations applied$(NC)"
 
 db-rollback: ## Rollback last database migration (alembic downgrade -1)
 	@echo "$(YELLOW)Rolling back last migration...$(NC)"
-	uv run alembic downgrade -1
+	DATABASE_URL="$(LOCAL_DB_URL)" uv run alembic downgrade -1
 	@echo "$(GREEN)✅ Rollback complete$(NC)"
 
 db-reset: ## Drop and recreate local database
 	@echo "$(RED)Resetting local database...$(NC)"
 	docker compose down -v
-	docker compose up -d postgres
-	@sleep 3
-	uv run alembic upgrade head
+	$(MAKE) db-up
+	DATABASE_URL="$(LOCAL_DB_URL)" uv run alembic upgrade head
 	@echo "$(GREEN)✅ Database reset complete$(NC)"
+
+db-seed: ## Seed a local internal admin user (requires db-up + db-migrate)
+	@echo "$(BLUE)Seeding local admin user...$(NC)"
+	DATABASE_URL="$(LOCAL_DB_URL)" uv run python scripts/seed_local.py
+
+# ═══════════════════════════════════════════════════════════════════════════
+# LOCAL QUICKSTART
+# ═══════════════════════════════════════════════════════════════════════════
+
+bootstrap: ## One-shot local setup: Docker DB + migrations + seed admin user
+	@echo "$(BLUE)╔════════════════════════════════════════════════╗$(NC)"
+	@echo "$(BLUE)║  Bootstrapping auth-engine local development  ║$(NC)"
+	@echo "$(BLUE)╚════════════════════════════════════════════════╝$(NC)"
+	$(MAKE) db-up
+	$(MAKE) db-migrate
+	$(MAKE) db-seed
+	@echo ""
+	@echo "$(GREEN)╔════════════════════════════════════════════════╗$(NC)"
+	@echo "$(GREEN)║  ✅ Bootstrap complete!                         ║$(NC)"
+	@echo "$(GREEN)╚════════════════════════════════════════════════╝$(NC)"
+	@echo ""
+	@echo "Start the dev server with:"
+	@echo "  $(BLUE)make dev-local$(NC)"
+	@echo ""
+
+dev-local: ## Start dev server configured for local mode (no AWS)
+	@echo "$(BLUE)Starting auth-engine in local mode on http://localhost:8100$(NC)"
+	AUTH_PROVIDER=local \
+	DATABASE_URL="$(LOCAL_DB_URL)" \
+	JWT_SECRET_KEY=local-dev-secret-change-me \
+	ENVIRONMENT=development \
+	uv run uvicorn src.main:app --reload --host 0.0.0.0 --port 8100
 
 # ═══════════════════════════════════════════════════════════════════════════
 # HELP

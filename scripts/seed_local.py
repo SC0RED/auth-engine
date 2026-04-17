@@ -33,7 +33,7 @@ ADMIN_NAME = os.environ.get("SEED_ADMIN_NAME", "Local Admin")
 async def seed() -> None:
     database_url = os.environ.get(
         "DATABASE_URL",
-        "postgresql+asyncpg://srilakshmi@localhost:5432/app",
+        "postgresql+asyncpg://app:app@localhost:5433/app",
     )
 
     engine = create_async_engine(database_url)

@@ -23,131 +23,139 @@ A plug-and-play, multi-tenant authentication module built on FastAPI, AWS Cognit
 - **Infrastructure:** AWS CDK (Python)
 - **Events:** Amazon EventBridge
 
-## Local Development
+## Local Development — Zero AWS Required
+
+The fastest way to try this out. Runs fully offline using bcrypt passwords, locally-signed JWTs, and TOTP MFA. No Cognito, no EventBridge, no AWS credentials.
 
 ### Prerequisites
 
 - Python 3.12+
-- [uv](https://docs.astral.sh/uv/) (Python package manager)
-- Docker (for local PostgreSQL)
+- [uv](https://docs.astral.sh/uv/)
+- Docker
 
-### 1. Install dependencies
+### Quickstart — One Command
 
 ```bash
 uv sync --dev
+make bootstrap
+make dev-local
 ```
 
-### 2. Start PostgreSQL
+That's it. `make bootstrap` does:
 
-```bash
-docker compose up -d
+1. Starts PostgreSQL 16 via `docker compose` on port **5433** (avoids conflict with local PostgreSQL on 5432)
+2. Runs Alembic migrations
+3. Seeds an internal admin user
+
+After bootstrap completes, `make dev-local` starts the API at **http://localhost:8100** with hot reload.
+
+**Default admin credentials** (printed by the seed script):
+
+```
+email:    admin@local.dev
+username: admin
+password: admin123!
 ```
 
-This starts a PostgreSQL 16 instance at `localhost:5432` with:
-- Database: `app`
-- User: `app`
-- Password: `app`
-
-### 3. Run database migrations
+### Verify it's running
 
 ```bash
-make migrate
+# Health check
+curl http://localhost:8100/
+
+# Login
+curl -X POST http://localhost:8100/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "admin@local.dev", "password": "admin123!"}'
 ```
 
-### 4. Set environment variables
+### Swagger UI & OpenAPI
 
-For **local development without AWS** (recommended for getting started):
+- Swagger UI: http://localhost:8100/docs
+- OpenAPI spec: http://localhost:8100/openapi.json
 
-```bash
-export AUTH_PROVIDER=local
-export DATABASE_HOST=localhost
-export DATABASE_PORT=5432
-export DATABASE_NAME=app
-export DATABASE_USER=app
-export DATABASE_PASSWORD=app
-export JWT_SECRET_KEY=local-dev-secret
-export ENVIRONMENT=development
-```
+### Onboard a tenant
 
-For **Cognito mode** (production-like setup):
+Using the admin token from login:
 
 ```bash
-export AUTH_PROVIDER=cognito
-export DATABASE_HOST=localhost
-export DATABASE_PORT=5432
-export DATABASE_NAME=app
-export DATABASE_USER=app
-export DATABASE_PASSWORD=app
-export COGNITO_USER_POOL_ID=your-pool-id
-export COGNITO_APP_CLIENT_ID=your-client-id
-export AWS_REGION=us-east-1
-export ENVIRONMENT=development
-```
+TOKEN=$(curl -s -X POST http://localhost:8100/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin@local.dev","password":"admin123!"}' \
+  | python3 -c "import sys,json; print(json.load(sys.stdin)['data']['access_token'])")
 
-### 5. Start the dev server
+# First, pick an organization_type_id (the DB seeds 7 types — hospital, vendor, etc.)
+curl -s http://localhost:8100/internal/v1/organization-types \
+  -H "Authorization: Bearer $TOKEN"
 
-```bash
-make dev
-```
-
-The API is now running at **http://localhost:8000** with hot reload.
-
-- Swagger UI: http://localhost:8000/docs
-- OpenAPI spec: http://localhost:8000/openapi.json
-- Health check: http://localhost:8000/health
-
-### 6. Onboard a tenant (create first admin user)
-
-```bash
-curl -X POST http://localhost:8000/internal/v1/onboard \
+# Then onboard
+curl -X POST http://localhost:8100/internal/v1/onboard \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "organization_name": "Demo Org",
-    "admin_username": "admin",
-    "admin_email": "admin@example.com",
-    "admin_name": "Admin User",
+    "organization_type_id": "<id-from-above>",
+    "tenant_type": "healthcare",
+    "subscription_tier": "professional",
+    "admin_username": "demo-admin",
+    "admin_email": "admin@demo.dev",
+    "admin_name": "Demo Admin",
     "facility_name": "HQ",
     "facility_type": "office",
     "address_line_1": "123 Main St",
     "city": "New York",
     "state_province": "NY",
-    "postal_code": "10001",
-    "country": "US"
+    "postal_code": "10001"
   }'
 ```
 
-This creates:
-- An organization
-- A facility
-- Default roles (TENANT_ADMIN + VIEWER)
-- An admin user with a temporary password
-- The admin must change their password on first login
+Or use the [`auth-mcp`](../auth-mcp) server to do it through Claude/Cursor in natural language.
 
-In local mode, the temporary password is auto-generated and hashed in the database. Check the server logs for the generated password.
+### Useful Make targets
 
-### 7. Test login
+| Command | What it does |
+|---------|--------------|
+| `make bootstrap` | Full setup: Docker DB + migrations + seed admin |
+| `make dev-local` | Start API server on port 8100 with `AUTH_PROVIDER=local` |
+| `make db-up` | Start PostgreSQL only |
+| `make db-down` | Stop PostgreSQL |
+| `make db-migrate` | Run migrations |
+| `make db-seed` | Seed the internal admin user |
+| `make db-reset` | Drop and recreate DB with fresh migrations |
+| `make test` | Run unit tests (1347 tests) |
+
+## Cognito Mode — For AWS Deployment
+
+To run with real Cognito (production-like setup), set these env vars and start with `make dev`:
 
 ```bash
-curl -X POST http://localhost:8000/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{"username": "admin@example.com", "password": "temp-password"}'
+export AUTH_PROVIDER=cognito
+export DATABASE_URL=postgresql+asyncpg://app:app@localhost:5433/app
+export COGNITO_USER_POOL_ID=your-pool-id
+export COGNITO_APP_CLIENT_ID=your-client-id
+export AWS_REGION=us-east-1
+export ENVIRONMENT=development
+
+make dev
 ```
+
+See the [AWS deployment section](#aws-deployment) for the full Cognito + Lambda + API Gateway stack.
 
 ## Auth Provider Modes
 
 | Mode | `AUTH_PROVIDER` | AWS Needed | Use Case |
 |------|----------------|------------|----------|
-| **Local** | `local` | No | Local dev, testing, CI, demos |
+| **Local** | `local` | No | Local dev, demos, CI, offline work |
 | **Cognito** | `cognito` | Yes | Staging, production |
 
 ### Local Mode (`AUTH_PROVIDER=local`)
 
 - Passwords stored as bcrypt hashes in the `users.password_hash` column
 - JWTs generated locally using `JWT_SECRET_KEY`
-- TOTP MFA via pyotp (stored in `users.mfa_secret`)
+- TOTP MFA via `pyotp` (stored in `users.mfa_secret`)
 - Password reset codes stored in memory (reset on server restart)
+- Domain events logged instead of published to EventBridge
 - No AWS credentials or services required
-- Fully offline — works without internet
 
 ### Cognito Mode (`AUTH_PROVIDER=cognito`)
 
@@ -155,7 +163,7 @@ curl -X POST http://localhost:8000/auth/login \
 - Tokens issued by Cognito, validated by API Gateway authorizer
 - MFA managed by Cognito (TOTP + SMS)
 - Password policies enforced by Cognito
-- Requires `COGNITO_USER_POOL_ID` and `COGNITO_APP_CLIENT_ID`
+- Events published to EventBridge
 
 ## Using with auth-mcp (MCP Server)
 
