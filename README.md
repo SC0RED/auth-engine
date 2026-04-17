@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="auth-engine — plug-and-play multi-tenant auth" width="100%"/>
+</p>
+
 # auth-engine
 
 A plug-and-play, multi-tenant authentication and user management backend.
@@ -56,7 +60,7 @@ Run the full auth system on your laptop with no cloud dependencies. Passwords ar
 
 ```bash
 # Clone and enter the repo
-git clone <this-repo-url>
+git clone https://github.com/SC0RED/auth-engine.git
 cd auth-engine
 
 # Install dependencies
@@ -136,7 +140,7 @@ curl -X POST http://localhost:8100/internal/v1/onboarding \
   }'
 ```
 
-Or use [**auth-mcp**](https://github.com/<your-org>/auth-mcp) to do it via natural language in Claude/Cursor.
+Or use [**auth-mcp**](https://github.com/SC0RED/auth-mcp) to do it via natural language in Claude/Cursor.
 
 ### Seeded organization types
 
@@ -170,7 +174,7 @@ Migrations seed 7 organization types. Their UUIDs are deterministic (generated f
 
 ## Using with auth-mcp
 
-The companion [**auth-mcp**](https://github.com/<your-org>/auth-mcp) server exposes this API as MCP tools for AI assistants (Claude Desktop, Cursor, Claude Code).
+The companion [**auth-mcp**](https://github.com/SC0RED/auth-mcp) server exposes this API as MCP tools for AI assistants (Claude Desktop, Cursor, Claude Code).
 
 Once auth-engine is running:
 
@@ -185,7 +189,7 @@ EOF
 uv run auth-mcp
 ```
 
-Then add auth-mcp to your AI tool's MCP config. See the [auth-mcp README](https://github.com/<your-org>/auth-mcp#readme) for details.
+Then add auth-mcp to your AI tool's MCP config. See the [auth-mcp README](https://github.com/SC0RED/auth-mcp#readme) for details.
 
 ---
 

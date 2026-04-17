@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="400" fill="url(#bg)"/>
+
+  <!-- Subtle grid -->
+  <g stroke="#1e293b" stroke-width="1" opacity="0.4">
+    <line x1="0" y1="100" x2="1200" y2="100"/>
+    <line x1="0" y1="200" x2="1200" y2="200"/>
+    <line x1="0" y1="300" x2="1200" y2="300"/>
+    <line x1="300" y1="0" x2="300" y2="400"/>
+    <line x1="600" y1="0" x2="600" y2="400"/>
+    <line x1="900" y1="0" x2="900" y2="400"/>
+  </g>
+
+  <!-- Title -->
+  <text x="80" y="140" font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="72" font-weight="700" fill="url(#accent)" filter="url(#glow)">auth-engine</text>
+
+  <!-- Subtitle -->
+  <text x="80" y="190" font-family="system-ui, -apple-system, sans-serif" font-size="24" fill="#cbd5e1">Plug-and-play multi-tenant auth</text>
+  <text x="80" y="225" font-family="system-ui, -apple-system, sans-serif" font-size="18" fill="#94a3b8">FastAPI · PostgreSQL · AWS Cognito (optional)</text>
+
+  <!-- Feature chips -->
+  <g font-family="ui-monospace, monospace" font-size="14" fill="#e2e8f0">
+    <rect x="80" y="260" width="110" height="32" rx="16" fill="#1e293b" stroke="#38bdf8"/>
+    <text x="135" y="281" text-anchor="middle">Local Mode</text>
+
+    <rect x="200" y="260" width="110" height="32" rx="16" fill="#1e293b" stroke="#38bdf8"/>
+    <text x="255" y="281" text-anchor="middle">Cognito Mode</text>
+
+    <rect x="320" y="260" width="90" height="32" rx="16" fill="#1e293b" stroke="#818cf8"/>
+    <text x="365" y="281" text-anchor="middle">RBAC</text>
+
+    <rect x="420" y="260" width="90" height="32" rx="16" fill="#1e293b" stroke="#818cf8"/>
+    <text x="465" y="281" text-anchor="middle">MFA</text>
+
+    <rect x="520" y="260" width="80" height="32" rx="16" fill="#1e293b" stroke="#818cf8"/>
+    <text x="560" y="281" text-anchor="middle">SSO</text>
+
+    <rect x="610" y="260" width="110" height="32" rx="16" fill="#1e293b" stroke="#818cf8"/>
+    <text x="665" y="281" text-anchor="middle">Multi-tenant</text>
+
+    <rect x="730" y="260" width="90" height="32" rx="16" fill="#1e293b" stroke="#818cf8"/>
+    <text x="775" y="281" text-anchor="middle">Audit</text>
+  </g>
+
+  <!-- Right side architecture -->
+  <g font-family="ui-monospace, monospace" font-size="14" fill="#cbd5e1">
+    <!-- Clients box -->
+    <rect x="820" y="80" width="140" height="50" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+    <text x="890" y="112" text-anchor="middle" fill="#e2e8f0">Clients</text>
+
+    <!-- Arrow -->
+    <line x1="890" y1="130" x2="890" y2="160" stroke="#38bdf8" stroke-width="2"/>
+    <polygon points="885,155 890,165 895,155" fill="#38bdf8"/>
+
+    <!-- auth-engine box -->
+    <rect x="800" y="165" width="180" height="60" rx="6" fill="#1e293b" stroke="url(#accent)" stroke-width="2"/>
+    <text x="890" y="190" text-anchor="middle" fill="#e2e8f0" font-weight="600">auth-engine API</text>
+    <text x="890" y="210" text-anchor="middle" fill="#94a3b8" font-size="12">FastAPI + Pydantic</text>
+
+    <!-- Arrow -->
+    <line x1="890" y1="225" x2="890" y2="255" stroke="#818cf8" stroke-width="2"/>
+    <polygon points="885,250 890,260 895,250" fill="#818cf8"/>
+
+    <!-- Split: local vs cognito -->
+    <rect x="790" y="260" width="90" height="50" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.5"/>
+    <text x="835" y="282" text-anchor="middle" fill="#e2e8f0" font-size="12">Local</text>
+    <text x="835" y="298" text-anchor="middle" fill="#64748b" font-size="10">bcrypt + JWT</text>
+
+    <rect x="900" y="260" width="90" height="50" rx="6" fill="#0f172a" stroke="#818cf8" stroke-width="1.5"/>
+    <text x="945" y="282" text-anchor="middle" fill="#e2e8f0" font-size="12">Cognito</text>
+    <text x="945" y="298" text-anchor="middle" fill="#64748b" font-size="10">AWS</text>
+  </g>
+
+  <!-- Bottom tagline -->
+  <text x="80" y="360" font-family="system-ui, sans-serif" font-size="14" fill="#64748b">One flag. Same API. Zero cloud dependency for dev.</text>
+</svg>
