@@ -4,8 +4,18 @@ Creates an internal admin user directly in the database so you can
 authenticate and use the API without Cognito.
 
 Usage:
-    DATABASE_URL="postgresql+asyncpg://user@localhost:5432/app" \
+    # From `make db-seed` (preferred — uses docker-compose defaults)
+    make db-seed
+
+    # Or manually, matching the docker-compose config in this repo:
+    DATABASE_URL="postgresql+asyncpg://app:app@localhost:5433/app" \
     uv run python scripts/seed_local.py
+
+Environment variables (all optional):
+    SEED_ADMIN_EMAIL    — default: admin@local.dev
+    SEED_ADMIN_USERNAME — default: admin
+    SEED_ADMIN_PASSWORD — default: admin123!
+    SEED_ADMIN_NAME     — default: Local Admin
 """
 
 import asyncio
