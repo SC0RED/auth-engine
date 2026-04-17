@@ -1,0 +1,75 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# PyCharm - User-specific files (shared settings are in .idea/.gitignore)
+# Note: .idea/ is NOT ignored - we commit shared settings
+# User-specific files are handled by .idea/.gitignore
+
+# Linting
+.ruff_cache/
+
+# Testing
+.coverage
+.pytest_cache/
+.tox/
+coverage.xml
+test-results/
+*.cover
+.hypothesis/
+.mutmut-cache/
+htmlcov/
+
+# CDK
+cdk.out/
+*.js
+*.d.ts
+node_modules/
+
+# AWS
+.aws-sam/
+
+# Environment files (NOT USED - all secrets pulled from 1Password)
+# Keeping this section to prevent accidental commits if someone creates .env files
+.env
+.env.*
+.env_*
+
+# Claude Code
+.claude/settings.local.json
+
+# SonarCloud
+.scannerwork/
+AUDIT_LISTENER_FIX_SUMMARY.md
+SESSION_9_INFRASTRUCTURE_VERIFICATION_REPORT.md

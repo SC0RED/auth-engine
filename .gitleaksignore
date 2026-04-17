@@ -1,0 +1,4 @@
+# False positive: temporary_password is a parameter name, not a hardcoded secret
+src/user_management/services/user_service.py:generic-secret:92
+# False positive: password parameter in authentication call, not a hardcoded secret
+src/user_management/services/auth_service.py:generic-secret:96

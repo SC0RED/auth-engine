@@ -1,0 +1,70 @@
+# CDK asset bundling exclusions
+# Prevents Code.from_asset(".") from copying non-essential files into Lambda assets.
+# Without this, each CDK synth copies .venv (~235MB) into temp dirs, which
+# exhausts disk space in CI when running multiple infra tests.
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Git
+.git/
+.github/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+
+# Testing
+.pytest_cache/
+.coverage
+coverage.xml
+test-results/
+htmlcov/
+.mutmut-cache/
+.hypothesis/
+tests/
+infra_tests/
+
+# CDK
+cdk.out/
+node_modules/
+
+# Linting
+.ruff_cache/
+
+# Infrastructure (not needed in Lambda)
+infra/
+docker-compose.yml
+
+# Config files not needed at runtime
+Makefile
+*.md
+*.toml
+*.ini
+*.cfg
+sonar-project.properties
+.scannerwork/
+Brewfile
+Brewfile.lock.json
+
+# Claude Code
+.claude/
+
+# Alembic (handled by migration Lambda separately if needed)
+alembic/
+alembic.ini

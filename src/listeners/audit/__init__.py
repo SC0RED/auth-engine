@@ -1,0 +1,1 @@
+"""Audit listener Lambda handler."""

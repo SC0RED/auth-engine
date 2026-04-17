@@ -1,0 +1,224 @@
+name: Reusable Deploy Workflow
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: 'Environment to deploy to (development/testing/demo/production)'
+        required: true
+        type: string
+      deploy:
+        description: 'Whether to deploy after tests'
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      OP_SERVICE_ACCOUNT_TOKEN:
+        required: true
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Required for SonarCloud to analyze Git history
+
+      - name: Map environment name
+        id: env-map
+        run: echo "upper=$(echo '${{ inputs.environment }}' | tr '[:lower:]' '[:upper:]')" >> $GITHUB_OUTPUT
+
+      - name: Load secrets from 1Password
+        uses: 1password/load-secrets-action@v2
+        with:
+          export-env: true
+        env:
+          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+          AWS_ACCOUNT_ID: op://Engineering/AWS_ACCOUNT_ID_${{ steps.env-map.outputs.upper }}/credential
+          AWS_REGION: op://Engineering/AWS_REGION_${{ steps.env-map.outputs.upper }}/credential
+          AWS_ACCESS_KEY_ID: op://Engineering/AWS_ACCESS_KEY_ID_${{ steps.env-map.outputs.upper }}/credential
+          AWS_SECRET_ACCESS_KEY: op://Engineering/AWS_SECRET_ACCESS_KEY_${{ steps.env-map.outputs.upper }}/credential
+          SONAR_TOKEN: op://Engineering/SONAR_TOKEN/credential
+          SLACK_WEBHOOK_URL: op://Engineering/SLACK_WEBHOOK_URL/credential
+
+      - name: Setup Python and UV
+        uses: ./.github/actions/setup-python-uv
+        with:
+          python-version: '3.12'
+          install-extras: 'true'
+
+      # ─────────────────────────────────────────────────────────
+      # Testing Phase
+      # ─────────────────────────────────────────────────────────
+
+      - name: Run Linting
+        run: |
+          uv run ruff check src/ infra/
+          uv run ruff format --check src/ infra/
+
+      - name: Run Type Checking
+        run: uv run pyright src/ infra/
+
+      - name: Check for Dead Code
+        run: uv run vulture src/
+
+      - name: Run Security Checks
+        run: |
+          uv run bandit -r src/ --exclude '**/error_codes.py,**/events/catalog.py'
+          uv run pip-audit
+
+      - name: Run Tests with Coverage
+        run: |
+          uv run pytest --cov=src --cov=infra --cov-report=xml --cov-report=term-missing tests/ infra_tests/ --ignore=tests/e2e
+
+      - name: SonarCloud Scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarcloud-github-action@master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SONAR_TOKEN: ${{ env.SONAR_TOKEN }}
+
+      # ─────────────────────────────────────────────────────────
+      # Deployment Phase (only if deploy=true)
+      # ─────────────────────────────────────────────────────────
+
+      - name: Configure AWS Credentials
+        if: inputs.deploy
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ env.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ env.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Node.js (for CDK CLI)
+        if: inputs.deploy
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install CDK CLI
+        if: inputs.deploy
+        run: npm install -g aws-cdk
+
+      - name: Deploy CDK Stack
+        if: inputs.deploy
+        run: |
+          cd infra
+
+          # Bootstrap CDK if needed
+          cdk bootstrap aws://${{ env.AWS_ACCOUNT_ID }}/${{ env.AWS_REGION }}
+
+          # Deploy with environment context
+          cdk deploy \
+            --context environment=${{ inputs.environment }} \
+            --context account=${{ env.AWS_ACCOUNT_ID }} \
+            --context region=${{ env.AWS_REGION }} \
+            --require-approval never \
+            --all
+
+      - name: Update Secrets in AWS Secrets Manager
+        if: inputs.deploy
+        run: |
+          SECRET_NAME="app-${{ inputs.environment }}"
+
+          # Get latest deployed endpoints from CDK outputs
+          API_ENDPOINT=$(aws cloudformation describe-stacks \
+            --stack-name "App-${{ inputs.environment }}" \
+            --query "Stacks[0].Outputs[?OutputKey=='ApiEndpointOutput'].OutputValue" \
+            --output text)
+
+          # Build secret JSON
+          SECRET_JSON=$(cat <<EOF
+          {
+            "environment": "${{ inputs.environment }}",
+            "aws_region": "${{ env.AWS_REGION }}",
+            "aws_account_id": "${{ env.AWS_ACCOUNT_ID }}",
+            "api_endpoint": "${API_ENDPOINT}",
+            "deployed_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "deployed_by": "github-actions",
+            "commit_sha": "${{ github.sha }}",
+            "branch": "${{ github.ref_name }}"
+          }
+          EOF
+          )
+
+          # Create secret if it doesn't exist, otherwise update it
+          if aws secretsmanager describe-secret --secret-id "$SECRET_NAME" > /dev/null 2>&1; then
+            aws secretsmanager put-secret-value \
+              --secret-id "$SECRET_NAME" \
+              --secret-string "$SECRET_JSON"
+          else
+            aws secretsmanager create-secret \
+              --name "$SECRET_NAME" \
+              --description "Deployment metadata for ${{ inputs.environment }}" \
+              --secret-string "$SECRET_JSON"
+          fi
+
+      # ─────────────────────────────────────────────────────────
+      # Notifications
+      # ─────────────────────────────────────────────────────────
+
+      - name: Notify Slack on Success
+        if: success() && inputs.deploy && env.SLACK_WEBHOOK_URL != ''
+        run: |
+          curl -X POST $SLACK_WEBHOOK_URL \
+            -H 'Content-Type: application/json' \
+            -d '{
+              "text": "Deployment Successful",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Deployment to ${{ inputs.environment }} succeeded*"
+                  }
+                },
+                {
+                  "type": "section",
+                  "fields": [
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Environment:*\n${{ inputs.environment }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Commit:*\n<${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}|${{ github.sha }}>"
+                    }
+                  ]
+                }
+              ]
+            }'
+
+      - name: Notify Slack on Failure
+        if: failure() && env.SLACK_WEBHOOK_URL != ''
+        run: |
+          curl -X POST $SLACK_WEBHOOK_URL \
+            -H 'Content-Type: application/json' \
+            -d '{
+              "text": "Build/Deploy Failed",
+              "blocks": [
+                {
+                  "type": "section",
+                  "text": {
+                    "type": "mrkdwn",
+                    "text": "*Pipeline failed for ${{ inputs.environment }}*"
+                  }
+                },
+                {
+                  "type": "section",
+                  "fields": [
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Environment:*\n${{ inputs.environment }}"
+                    },
+                    {
+                      "type": "mrkdwn",
+                      "text": "*Failed Job:*\n<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|View Logs>"
+                    }
+                  ]
+                }
+              ]
+            }'

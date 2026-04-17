@@ -1,0 +1,19 @@
+"""Application-wide constants."""
+
+# Service identification
+SERVICE_NAME = "app"
+SERVICE_VERSION = "0.1.0"
+
+# Application timeouts
+DEFAULT_LAMBDA_TIMEOUT = 30  # seconds
+API_REQUEST_TIMEOUT = 10
+
+# Limits
+MAX_BATCH_SIZE = 100
+MAX_RETRY_ATTEMPTS = 3
+
+# Database
+DATABASE_PORT = 5432
+DATABASE_NAME = "app"
+DATABASE_CONNECTION_POOL_SIZE = 5
+DATABASE_CONNECTION_MAX_OVERFLOW = 10

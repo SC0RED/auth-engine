@@ -1,0 +1,123 @@
+# =============================================================================
+# PULL REQUEST WORKFLOW
+# =============================================================================
+# This is the main orchestrator for ALL pre-merge checks.
+# All jobs that should run on pull requests are defined or called from here.
+#
+# Structure:
+#   - This file defines WHEN checks run (on pull_request)
+#   - Reusable workflows (_*.yml) define WHAT the checks do
+#
+# Reusable workflows used:
+#   - _ci-checks.yml: lint, test, security, sonarcloud
+#   - _naming-validation.yml: branch name, python naming, ruff naming, aws naming
+#   - _deploy.yml: full test suite with environment context (optional)
+# =============================================================================
+
+name: Pull Request
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [ testing, demo, production]
+
+jobs:
+  # ===========================================================================
+  # CI Checks (lint, test, security, sonarcloud)
+  # ===========================================================================
+  ci:
+    name: CI
+    uses: ./.github/workflows/_ci-checks.yml
+    secrets:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+
+  # ===========================================================================
+  # Naming Convention Validation
+  # ===========================================================================
+  naming:
+    name: Naming
+    uses: ./.github/workflows/_naming-validation.yml
+
+  # ===========================================================================
+  # Environment-Aware Validation (optional, for full test suite)
+  # ===========================================================================
+  determine-environment:
+    runs-on: ubuntu-latest
+    name: Determine Environment
+    outputs:
+      environment: ${{ steps.set-env.outputs.environment }}
+    steps:
+      - name: Determine target environment
+        id: set-env
+        run: |
+          case "${{ github.base_ref }}" in
+            "production")
+              echo "environment=production" >> $GITHUB_OUTPUT
+              ;;
+            "demo")
+              echo "environment=demo" >> $GITHUB_OUTPUT
+              ;;
+            "testing")
+              echo "environment=testing" >> $GITHUB_OUTPUT
+              ;;
+            *)
+              echo "environment=development" >> $GITHUB_OUTPUT
+              ;;
+          esac
+
+  validate-with-environment:
+    name: Validate
+    needs: determine-environment
+    uses: ./.github/workflows/_deploy.yml
+    with:
+      environment: ${{ needs.determine-environment.outputs.environment }}
+      deploy: false
+    secrets:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
+
+  # ===========================================================================
+  # Summary Job (runs after all checks)
+  # ===========================================================================
+  summary:
+    runs-on: ubuntu-latest
+    name: PR Summary
+    needs: [ci, naming, validate-with-environment]
+    if: always()
+    steps:
+      - name: Generate PR Summary
+        run: |
+          echo "## Pull Request Validation Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          echo "### CI Checks" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ needs.ci.result }}" == "success" ]; then
+            echo "- CI (lint, test, security, sonarcloud): **Passed**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- CI (lint, test, security, sonarcloud): **Failed**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Naming Validation" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ needs.naming.result }}" == "success" ]; then
+            echo "- Naming conventions: **Passed**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- Naming conventions: **Failed**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Environment Validation" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ needs.validate-with-environment.result }}" == "success" ]; then
+            echo "- Environment-aware validation: **Passed**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "- Environment-aware validation: **Failed**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          echo "" >> $GITHUB_STEP_SUMMARY
+          # Report overall status (informational only - individual jobs handle gating)
+          if [ "${{ needs.ci.result }}" != "success" ] || \
+             [ "${{ needs.naming.result }}" != "success" ] || \
+             [ "${{ needs.validate-with-environment.result }}" != "success" ]; then
+            echo "**Some checks failed. Please review the individual job results above.**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "**All checks passed! Ready for review.**" >> $GITHUB_STEP_SUMMARY
+          fi

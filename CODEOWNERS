@@ -1,0 +1,27 @@
+# CODEOWNERS for App Repository
+# These owners will be requested for review when someone opens a pull request.
+
+# Default owners for everything in the repo
+*                       @App/engineering
+
+# Infrastructure code requires platform team review
+/infra/                 @App/platform
+/.github/workflows/     @App/platform
+/scripts/               @App/platform
+
+# Core application code
+/src/                   @App/backend
+
+# Tests can be reviewed by any engineer
+/tests/                 @App/engineering
+/infra_tests/          @App/engineering
+
+# Documentation
+*.md                    @App/engineering
+CLAUDE.md              @App/leads
+STANDARDS.md           @App/leads
+
+# Configuration files require lead approval
+pyproject.toml         @App/leads
+.coderabbit.yaml      @App/leads
+Makefile              @App/leads

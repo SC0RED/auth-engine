@@ -1,0 +1,131 @@
+name: Reusable Naming Validation
+
+on:
+  workflow_call:
+
+jobs:
+  validate-branch-name:
+    runs-on: ubuntu-latest
+    name: Validate Branch Name
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check branch naming convention
+        run: |
+          chmod +x scripts/check_branch_name.sh
+          ./scripts/check_branch_name.sh
+
+  validate-python-naming:
+    runs-on: ubuntu-latest
+    name: Validate Python Naming
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check Python naming conventions
+        run: |
+          python scripts/check_naming_conventions.py src/**/*.py infra/**/*.py || exit_code=$?
+          if [ "${exit_code:-0}" -ne 0 ]; then
+            echo "::error::Python naming convention violations found. See docs/standards/NAMING_CONVENTIONS.md for rules."
+            exit 1
+          fi
+
+      - name: Check for forbidden abbreviations
+        run: |
+          python scripts/check_abbreviations.py src/**/*.py infra/**/*.py || exit_code=$?
+          if [ "${exit_code:-0}" -ne 0 ]; then
+            echo "::error::Forbidden abbreviations found. See docs/standards/NAMING_CONVENTIONS.md for the full list."
+            exit 1
+          fi
+
+  validate-with-ruff:
+    runs-on: ubuntu-latest
+    name: Validate with Ruff (N rules)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - name: Install dependencies
+        run: uv sync --all-extras
+
+      - name: Run Ruff naming checks
+        run: |
+          uv run ruff check --select N src/ infra/ || exit_code=$?
+          if [ "${exit_code:-0}" -ne 0 ]; then
+            echo "::error::Ruff found naming convention violations (pep8-naming rules)."
+            exit 1
+          fi
+
+  check-aws-resource-naming:
+    runs-on: ubuntu-latest
+    name: Check AWS Resource Naming
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check AWS resource naming in CDK
+        run: |
+          if [ -f scripts/check_aws_naming.py ]; then
+            python scripts/check_aws_naming.py infra/**/*.py || exit_code=$?
+            if [ "${exit_code:-0}" -ne 0 ]; then
+              echo "::error::AWS resource naming violations found. See docs/standards/NAMING_CONVENTIONS.md for rules."
+              exit 1
+            fi
+          else
+            echo "scripts/check_aws_naming.py not found, skipping AWS naming check"
+          fi
+
+  naming-summary:
+    runs-on: ubuntu-latest
+    needs: [validate-branch-name, validate-python-naming, validate-with-ruff]
+    if: always()
+    name: Naming Validation Summary
+    steps:
+      - name: Summary
+        run: |
+          echo "## Naming Convention Validation Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          if [ "${{ needs.validate-branch-name.result }}" == "success" ]; then
+            echo "Branch naming: **Passed**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "Branch naming: **Failed**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [ "${{ needs.validate-python-naming.result }}" == "success" ]; then
+            echo "Python naming: **Passed**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "Python naming: **Failed**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          if [ "${{ needs.validate-with-ruff.result }}" == "success" ]; then
+            echo "Ruff naming checks: **Passed**" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "Ruff naming checks: **Failed**" >> $GITHUB_STEP_SUMMARY
+          fi
+
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "See [NAMING_CONVENTIONS.md](../../blob/development/docs/standards/NAMING_CONVENTIONS.md) for detailed rules." >> $GITHUB_STEP_SUMMARY
+
+          if [ "${{ needs.validate-branch-name.result }}" != "success" ] || \
+             [ "${{ needs.validate-python-naming.result }}" != "success" ] || \
+             [ "${{ needs.validate-with-ruff.result }}" != "success" ]; then
+            exit 1
+          fi
